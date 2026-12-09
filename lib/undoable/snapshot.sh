@@ -4,9 +4,12 @@
 # PATH as a fresh login shell would see it. setsid keeps the interactive shell
 # from grabbing the terminal (it would stop and hang), and timeout guards
 # against startup files that never finish.
+# Set PROBE_CHROOT to look from inside a sandbox's root folder instead.
 probe_path() {
+  local -a in_root=()
+  [[ -n ${PROBE_CHROOT:-} ]] && in_root=(chroot "$PROBE_CHROOT")
   # shellcheck disable=SC2016  # $PATH must expand in the new shell, not this one
-  timeout -k 2 15 setsid env -i HOME="$HOME" USER="${USER:-}" TERM=dumb \
+  timeout -k 2 15 setsid "${in_root[@]}" env -i HOME="$HOME" USER="${USER:-}" TERM=dumb \
     PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin \
     bash -lic 'printf "__UPATH__%s\n" "$PATH"' </dev/null 2>/dev/null |
     sed -n 's/^__UPATH__//p' | tr ':' '\n' || true

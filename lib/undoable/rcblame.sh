@@ -178,6 +178,7 @@ rcblame_cost() { # rcblame_cost RCFILE RUNS
   }
   mk_variant full '1'
   mk_variant none '0'
+  # shellcheck disable=SC2016  # an awk condition, for awk to expand
   mk_variant untracked '$2 == "-"'
   for id in $ids; do mk_variant "without-$id" "\$2 != \"$id\""; done
 
@@ -200,7 +201,7 @@ rcblame_cost() { # rcblame_cost RCFILE RUNS
 
   printf '%s~/%s%s  every new %s terminal takes %s%d ms%s to start %s(%s alone: %d ms, median of %d runs)%s\n' \
     "$C_B" "$f" "$C_0" "$sh" "$C_B" "$full" "$C_0" "$C_DIM" "$sh" "$none" "$runs" "$C_0"
-  local row bar label
+  local bar label
   while IFS=$'\037' read -r c id; do
     [[ -n $id ]] || continue
     label=$(printf '#%s %s' "$id" "$(meta_get "$id" name)")

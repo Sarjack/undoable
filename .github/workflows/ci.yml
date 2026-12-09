@@ -19,3 +19,11 @@ jobs:
     steps:
       - uses: actions/checkout@v5
       - run: bash tests/run_tests.sh
+
+  test-root:
+    # As root, 'undoable try' sandboxes the whole filesystem (full mode).
+    name: Tests as root
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - run: sudo bash tests/run_tests.sh

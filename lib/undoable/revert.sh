@@ -161,6 +161,8 @@ cmd_revert() { # revert ID [--dry-run] [--force] [-y]
   done
   require_receipt "$id"
   local d=$DATA/$id
+  [[ $(meta_get "$id" status) == preview ]] &&
+    die "#$id was only a preview in a sandbox: nothing was installed, so there's nothing to revert"
   [[ $(meta_get "$id" status) == reverted ]] && ((!R_FORCE)) &&
     die "receipt #$id was already reverted (--force tries again)"
 

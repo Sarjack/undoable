@@ -6,7 +6,7 @@
 set -uo pipefail
 
 U="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)/bin/undoable"
-pass=0 fail=0 failed=()
+pass=0 fail=0 skip=0 failed=()
 
 # --- helpers -----------------------------------------------------------------
 sandbox() {
@@ -46,7 +46,9 @@ run_test() {
   # and a failed check must stop the test.
   out=$( (set -e; sandbox; "$name") 2>&1)
   rc=$?
-  if ((rc == 0)); then
+  if ((rc == 0)) && [[ $out == *SKIPPED:* ]]; then
+    skip=$((skip + 1)); printf '  skip  %s (%s)\n' "$name" "${out##*SKIPPED: }"
+  elif ((rc == 0)); then
     pass=$((pass + 1)); printf '  ok    %s\n' "$name"
   else
     fail=$((fail + 1)); failed+=("$name"); printf '  FAIL  %s\n%s\n' "$name" "$out"
@@ -189,6 +191,59 @@ test_rcblame_cost_only_for_files_a_terminal_reads() {
   check "refuses .profile" bash -c "! bash '$U' rcblame .profile --cost 2>/dev/null"
 }
 
+sandbox_or_skip() {
+  local a=(--mount)
+  ((EUID == 0)) || a=(--user --map-root-user --mount)
+  unshare "${a[@]}" true 2>/dev/null && return 0
+  echo "SKIPPED: this system doesn't allow sandboxes for this user"
+  return 1
+}
+
+test_try_previews_without_changing_anything() {
+  sandbox_or_skip || return 0
+  fake_installer
+  cp "$HOME/.bashrc" "$HOME/bashrc.before"
+  out=$(u try -n faketool --no-apply -- bash "$HOME/install.sh" 2>&1)
+  check "marked as a preview" grep -q 'PREVIEW' <<<"$out"
+  check "shows the folder it would create" grep -q '~/.faketool/  (3 files' <<<"$out"
+  check "shows the .bashrc line" grep -q 'export PATH="$HOME/.faketool/bin' <<<"$out"
+  check "shows the new PATH entry" grep -q 'PATH entry.*~/.faketool/bin' <<<"$out"
+  check "folder not really created" test ! -e "$HOME/.faketool"
+  check "link not really created" test ! -L "$HOME/.local/bin/faketool"
+  check ".bashrc untouched" cmp -s "$HOME/.bashrc" "$HOME/bashrc.before"
+  check "listed as a preview" grep -q 'faketool.*preview' <<<"$(u list)"
+  check "revert is refused" bash -c "! bash '$U' revert 1 -y 2>/dev/null"
+  check "rcblame ignores previews" grep -q 'No tracked install' <<<"$(u rcblame)"
+}
+
+test_try_apply_installs_for_real() {
+  sandbox_or_skip || return 0
+  fake_installer
+  u try -n faketool --apply -- bash "$HOME/install.sh" >/dev/null 2>&1
+  check "really installed now" test -f "$HOME/.faketool/bin/faketool"
+  check "the real install is receipt #2" grep -qE '^2 +faketool +.* done' <<<"$(u list)"
+  u revert 2 -y >/dev/null
+  check "and it can be reverted" test ! -e "$HOME/.faketool"
+}
+
+test_try_reports_deletions_and_stops_leftover_programs() {
+  sandbox_or_skip || return 0
+  echo keep >"$HOME/precious.txt"
+  out=$(u try -n messy --no-apply -- bash -c 'rm ~/precious.txt; setsid sleep 321 >/dev/null 2>&1 & sleep 0.3' 2>&1)
+  check "reports the deletion" grep -q '~/precious.txt (deleted)' <<<"$out"
+  check "the file is still there" test -f "$HOME/precious.txt"
+  check "reports the leftover program" grep -q 'process.*sleep 321' <<<"$out"
+  # [s]leep: so pgrep doesn't find this check's own command line
+  check "and it was stopped" bash -c "! pgrep -f '[s]leep 321' >/dev/null"
+}
+
+test_try_passes_the_exit_code_through() {
+  sandbox_or_skip || return 0
+  local rc=0
+  u try -n failing --no-apply -- bash -c 'exit 4' >/dev/null 2>&1 || rc=$?
+  check "exit code 4" test "$rc" -eq 4
+}
+
 test_rcblame_rejects_other_files() {
   check "refuses a non-startup file" bash -c "! bash '$U' rcblame /etc/passwd 2>/dev/null"
 }
@@ -197,5 +252,5 @@ test_rcblame_rejects_other_files() {
 echo "undoable tests"
 for t in $(declare -F | awk '{print $3}' | grep '^test_'); do run_test "$t"; done
 echo
-echo "$pass passed, $fail failed"
+echo "$pass passed, $fail failed, $skip skipped"
 ((fail == 0))

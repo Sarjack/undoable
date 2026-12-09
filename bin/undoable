@@ -3,8 +3,9 @@
 set -euo pipefail
 
 self=$(readlink -f "${BASH_SOURCE[0]}")
+UNDOABLE_SELF=$self # the sandbox starts this script again inside its namespaces
 LIB=${UNDOABLE_LIB:-$(dirname "$self")/../lib/undoable}
-for m in common snapshot receipt revert rcblame ui; do
+for m in common snapshot receipt revert rcblame sandbox ui; do
   # shellcheck source=/dev/null
   . "$LIB/$m.sh"
 done
@@ -23,6 +24,9 @@ undoable — install receipts for anything you run, and a way to take it back
 Usage:
   undoable                               open the menu (in a terminal)
   undoable run [-n NAME] -- COMMAND...   run an installer and record everything it changed
+  undoable try [-n NAME] [--apply | --no-apply] -- COMMAND...
+                                         run it in a sandbox first: see what it would
+                                         change, then choose whether to install for real
   undoable begin [NAME]                  start recording a manual install...
   undoable end                           ...and stop, showing the receipt
   undoable list                          list receipts
@@ -49,10 +53,14 @@ case "${1:-}" in
   "")
     if [[ -t 0 && -t 1 ]] && command -v whiptail >/dev/null; then cmd_ui; else usage; fi
     ;;
-  run | begin | end | list | show | revert | forget | rcblame | ui)
+  run | try | begin | end | list | show | revert | forget | rcblame | ui)
     cmd=$1
     shift
     "cmd_$cmd" "$@"
+    ;;
+  __sandbox) # internal: the part of 'try' that runs inside the sandbox
+    shift
+    sandbox_inner "$@"
     ;;
   -h | --help | help) usage ;;
   -V | --version | version) echo "undoable $UNDOABLE_VERSION" ;;

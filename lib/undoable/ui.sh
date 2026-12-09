@@ -69,6 +69,18 @@ ui_new() {
   ui_pause
 }
 
+ui_try() {
+  local cmd name
+  cmd=$(wt --title "Try an install in a sandbox" --inputbox "Command to try. It runs in a sandbox: you'll see what it would change, and nothing on your machine changes unless you then say yes.\n\nExample:  curl -fsSL https://example.com/install.sh | bash" 13 "$UI_W") || return 0
+  [[ -n $cmd ]] || return 0
+  name=$(wt --title "Try an install in a sandbox" --inputbox "A short name for this receipt:" 10 "$UI_W" "$(printf '%s' "$cmd" | cut -c1-30)") || return 0
+  clear
+  echo "Trying in a sandbox: $cmd"
+  echo
+  (cmd_try -n "${name:-$cmd}" -- bash -c "$cmd") || true
+  ui_pause
+}
+
 ui_begin() {
   local name
   name=$(wt --title "Track a manual install" --inputbox "Name for this receipt:" 10 "$UI_W" "manual") || return 0
@@ -91,7 +103,8 @@ cmd_ui() {
     if [[ -f $DATA/active ]]; then
       items+=(end "■ Stop tracking (#$(cat "$DATA/active")) and show the receipt")
     else
-      items+=(new "+ Track a new install command" begin "● Start tracking a manual install")
+      items+=(try "▶ Try an install in a sandbox first (changes nothing)"
+        new "+ Track a new install command" begin "● Start tracking a manual install")
     fi
     items+=(rcblame "? Which install added each line of my .bashrc etc."
       cost "⏱ How much each install slows down a new terminal" quit "Quit")
@@ -100,6 +113,7 @@ cmd_ui() {
     case $choice in
       quit) break ;;
       new) ui_new ;;
+      try) ui_try ;;
       begin) ui_begin ;;
       end) clear; ui_output "New receipt" cmd_end ;;
       rcblame) ui_output "Who added what to your startup files" cmd_rcblame ;;

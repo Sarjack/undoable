@@ -43,6 +43,7 @@ Run `undoable` with no arguments for a menu inside the terminal (whiptail).
 | Command | What it does |
 |---|---|
 | `undoable` / `undoable ui` | Open the menu |
+| `undoable try [-n NAME] -- COMMAND...` | Run it in a sandbox first: see what it *would* change, then decide |
 | `undoable run [-n NAME] -- COMMAND...` | Run an installer and record what it changed |
 | `undoable begin [NAME]` … `undoable end` | Record a manual install (several commands, a GUI installer…) |
 | `undoable list` | List receipts |
@@ -55,6 +56,47 @@ Run `undoable` with no arguments for a menu inside the terminal (whiptail).
 
 For a piped installer, wrap the whole pipeline:
 `undoable run -n nvm -- bash -c "curl -fsSL https://example.com/install.sh | bash"`
+
+## Try it before you install it
+
+`undoable try` runs the installer in a sandbox. It sees your real files, but
+everything it writes goes to a temporary layer, and nothing on your machine changes.
+You get the receipt first, then choose:
+
+```
+$ undoable try -n sl -- apt-get install -y sl
+PREVIEW ran in a sandbox (full mode): this is what it would change. Nothing on your machine was changed.
+Files
+  + /usr/games/sl
+  + /usr/share/doc/sl/  (5 files, 0.0 MB)
+  ~ /var/lib/dpkg/status (changed)
+  ...
+System
+  + package    sl
+Install it for real now? (tracked, so you can revert it) [y/N]
+```
+
+Saying yes runs it again for real, tracked like `undoable run`. `--apply` and
+`--no-apply` answer for you.
+
+How it works (all standard Linux features, no containers or extra software):
+
+- **Mount and PID namespaces** (`unshare`) give the installer its own view of the
+  filesystem and its own process tree.
+- **An overlay filesystem** puts an empty, in-memory layer over your real files. Reads
+  see your files; writes, edits and deletions land in the layer. Afterwards the layer
+  *is* the list of changes (a deleted file shows up as an overlay "whiteout").
+- When the installer ends, the namespaces close: the layer is thrown away, and any
+  program it left running in the background is stopped (and listed in the receipt).
+
+| Mode | When | What's sandboxed |
+|---|---|---|
+| full | running as root (`sudo`, or WSL's default user) | The whole filesystem, chrooted. Captures `sudo` steps, `/usr`, `/etc`, cron and apt packages. A fresh `/run` cuts the installer off from the real systemd |
+| home | ordinary user | Your home folder, inside a user namespace. The installer has no real root rights, so attempts to change system folders just fail |
+
+Limits: the network is real, so whatever an installer does online (downloads,
+sign-ups) really happens. Systems that block user namespaces (some hardened distros)
+can only use full mode, through `sudo`.
 
 ## Who put that in my .bashrc?
 
@@ -123,11 +165,12 @@ Reverted installs are left out.
 ## Install
 
 Requires Linux with bash 4+, GNU coreutils/findutils and `patch`. The menu needs
-`whiptail` (preinstalled on Ubuntu/Debian). On Windows, use WSL.
+`whiptail` (preinstalled on Ubuntu/Debian). `try` needs `unshare` (util-linux) and
+overlay filesystem support (Linux 5.11+ for home mode). On Windows, use WSL.
 
 ```sh
 sudo make install          # to /usr/local; or: make install PREFIX=~/.local
-make test                  # 15 tests, each in a throwaway home folder
+make test                  # 19 tests, each in a throwaway home folder
 make lint                  # shellcheck (needs shellcheck or Docker)
 ```
 
@@ -158,6 +201,7 @@ lib/undoable/snapshot.sh  file listing + probes (PATH, cron, services, ports, pa
 lib/undoable/receipt.sh   begin/end/run, computing the changes, list/show
 lib/undoable/revert.sh    the revert engine and its safety rules
 lib/undoable/rcblame.sh   rcblame: which install added each startup-file line
+lib/undoable/sandbox.sh   try: namespaces + overlay filesystem sandbox
 lib/undoable/ui.sh        whiptail menu
 tests/run_tests.sh        test suite
 .github/workflows/ci.yml  runs ShellCheck and the tests on every push

@@ -139,6 +139,10 @@ cmd_show() {
   [[ -n $(meta_get "$id" command) ]] &&
     printf ' · exit %s\n  command: %s' "$(meta_get "$id" exit_code)" "$(meta_get "$id" command)"
   printf '%s\n' "$C_0"
+  if [[ $(meta_get "$id" status) == preview ]]; then
+    printf '%sPREVIEW%s ran in a sandbox (%s mode): this is what it would change. Nothing on your machine was changed.\n' \
+      "$C_WARN" "$C_0" "$(meta_get "$id" sandbox)"
+  fi
 
   echo "Files"
   # Group created entries under their top-most newly created folder.
@@ -188,6 +192,13 @@ cmd_show() {
       printf '  %s+%s %-10s %s\n' "$C_ADD" "$C_0" "$label" "${line//"$HOME"\//\~/}"
     done <"$ch/$p.added"
   done
+  if [[ -s $ch/procs.txt ]]; then
+    ((shown++)) || echo "System"
+    while IFS= read -r line; do
+      printf '  %s+%s %-10s %s %s(stopped when the sandbox closed)%s\n' "$C_ADD" "$C_0" "process" \
+        "$(cut -c1-60 <<<"$line")" "$C_DIM" "$C_0"
+    done <"$ch/procs.txt"
+  fi
 
   local outside warn=()
   outside=$(awk -F'\t' -v home="$HOME/" "$AWK_PATHOF"' index(pathof($0), home) != 1' "$ch/created.tsv" | wc -l)
@@ -195,6 +206,7 @@ cmd_show() {
   [[ -s $ch/rc.list ]] && warn+=("it changed your shell startup files")
   [[ -s $ch/cron.added ]] && warn+=("it added scheduled jobs that will keep running")
   [[ -s $ch/ports.added ]] && warn+=("something started listening on the network")
+  [[ -s $ch/procs.txt ]] && warn+=("it leaves programs running in the background")
   if ((${#warn[@]})); then
     echo "Heads up"
     for line in "${warn[@]}"; do printf '  %s!%s %s\n' "$C_WARN" "$C_0" "$line"; done
