@@ -8,11 +8,16 @@
 probe_path() {
   local -a in_root=()
   [[ -n ${PROBE_CHROOT:-} ]] && in_root=(chroot "$PROBE_CHROOT")
+  # Ubuntu's login scripts create ~/.motd_shown. If this probe is what created it,
+  # remove it again: checking must not change anything.
+  local motd=${PROBE_CHROOT:-}$HOME/.motd_shown had=0
+  [[ -e $motd ]] && had=1
   # shellcheck disable=SC2016  # $PATH must expand in the new shell, not this one
   timeout -k 2 15 setsid "${in_root[@]}" env -i HOME="$HOME" USER="${USER:-}" TERM=dumb \
     PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin \
     bash -lic 'printf "__UPATH__%s\n" "$PATH"' </dev/null 2>/dev/null |
     sed -n 's/^__UPATH__//p' | tr ':' '\n' || true
+  ((had)) || rm -f "$motd"
 }
 
 probe_cron() { crontab -l 2>/dev/null || true; }

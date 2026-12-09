@@ -171,10 +171,16 @@ Requires Linux with bash 4+, GNU coreutils/findutils and `patch`. The menu needs
 overlay filesystem support (Linux 5.11+ for home mode). On Windows, use WSL.
 
 ```sh
-sudo make install          # to /usr/local; or: make install PREFIX=~/.local
-make test                  # 19 tests, each in a throwaway home folder
-make lint                  # shellcheck (needs shellcheck or Docker)
+git clone https://github.com/Sarjack/undoable.git
+cd undoable
+sudo ./install.sh                 # to /usr/local/bin; or, without sudo: PREFIX=~/.local ./install.sh
+undoable --help
 ```
+
+`sudo ./install.sh --uninstall` removes it again (your receipts are kept).
+
+For development: `bash tests/run_tests.sh` runs the 20 tests, each in a throwaway home
+folder, and `make lint` runs ShellCheck. `make install` works too, if you have `make`.
 
 ## Settings
 
@@ -206,6 +212,7 @@ lib/undoable/rcblame.sh   rcblame: which install added each startup-file line
 lib/undoable/sandbox.sh   try: namespaces + overlay filesystem sandbox
 lib/undoable/ui.sh        whiptail menu
 tests/run_tests.sh        test suite
+install.sh                installer (no make needed); --uninstall removes it
 .github/workflows/ci.yml  runs ShellCheck and the tests on every push
 demo/demo.tape            the README demo; regenerate with: vhs demo/demo.tape
 ```

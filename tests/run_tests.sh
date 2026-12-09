@@ -68,6 +68,14 @@ test_receipt_lists_changes() {
   check "list shows it" grep -q 'faketool.*done' <<<"$(u list)"
 }
 
+test_receipt_groups_many_new_files_in_an_existing_folder() {
+  u run -n tools -- bash -c 'for t in a b c d e; do touch ~/.local/bin/tool-$t; done; touch ~/.lonely' >/dev/null 2>&1
+  out=$(u show 1)
+  check "five files in ~/.local/bin become one line" grep -qF '+ ~/.local/bin/*  (5 files' <<<"$out"
+  check "no separate line per file" bash -c "! grep -q 'tool-a' <<<\"\$1\"" _ "$out"
+  check "a lone file is still listed" grep -qF '+ ~/.lonely' <<<"$out"
+}
+
 test_revert_removes_everything() {
   fake_installer
   u run -n faketool -- bash "$HOME/install.sh" >/dev/null 2>&1
@@ -203,7 +211,15 @@ test_try_previews_without_changing_anything() {
   sandbox_or_skip || return 0
   fake_installer
   cp "$HOME/.bashrc" "$HOME/bashrc.before"
+  # A listing of the whole home folder (except undoable's own receipts), kept outside it.
+  home_listing() { (cd "$HOME" && find . -path ./.local/share -prune -o -printf '%y %s %p\n' | sort); }
+  local before after
+  before=$(mktemp) after=$(mktemp)
+  home_listing >"$before"
   out=$(u try -n faketool --no-apply -- bash "$HOME/install.sh" 2>&1)
+  home_listing >"$after"
+  check "not a single file in the home folder changed" cmp -s "$before" "$after"
+  rm -f "$before" "$after"
   check "marked as a preview" grep -q 'PREVIEW' <<<"$out"
   check "shows the folder it would create" grep -q '~/.faketool/  (3 files' <<<"$out"
   check "shows the .bashrc line" grep -q 'export PATH="$HOME/.faketool/bin' <<<"$out"

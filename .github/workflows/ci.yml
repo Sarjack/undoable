@@ -11,7 +11,7 @@ jobs:
     steps:
       - uses: actions/checkout@v5
       - run: shellcheck --version
-      - run: shellcheck -x bin/undoable lib/undoable/*.sh tests/run_tests.sh
+      - run: shellcheck -x bin/undoable lib/undoable/*.sh tests/run_tests.sh install.sh
 
   test:
     name: Tests

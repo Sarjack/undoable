@@ -145,21 +145,34 @@ cmd_show() {
   fi
 
   echo "Files"
-  # Group created entries under their top-most newly created folder.
+  # Group created entries under their top-most newly created folder. Four or more
+  # new files side by side in a folder that already existed (man pages, a package's
+  # bookkeeping) become one line: "+ /usr/share/man/man1/*  (17 files, ...)".
   awk -F'\t' -v home="$HOME" -v A="$C_ADD" -v Z="$C_0" "$AWK_PATHOF"'
+    function short(p) { return (index(p, home "/") == 1) ? "~" substr(p, length(home) + 1) : p }
+    function parent(p) { sub(/\/[^\/]*$/, "", p); return p }
     { p = pathof($0); t[p] = $1; s[p] = $2; order[++n] = p }
     END {
       for (i = 1; i <= n; i++) {
         p = order[i]; top = p
-        while (1) { par = top; sub(/\/[^\/]*$/, "", par); if (par in t) top = par; else break }
+        while (parent(top) in t) top = parent(top)
         if (!(top in seen)) { seen[top] = 1; tops[++m] = top; cnt[top] = 0 }
         if (t[p] != "d") { cnt[top]++; sz[top] += s[p] }
       }
+      for (i = 1; i <= m; i++)
+        if (t[tops[i]] != "d") { par = parent(tops[i]); fc[par]++; fsz[par] += s[tops[i]] }
       for (i = 1; i <= m; i++) {
-        top = tops[i]; shown = top
-        if (index(top, home "/") == 1) shown = "~" substr(top, length(home) + 1)
-        if (t[top] == "d") printf "  %s+%s %s/  (%d files, %.1f MB)\n", A, Z, shown, cnt[top], sz[top] / 1048576
-        else printf "  %s+%s %s\n", A, Z, shown
+        top = tops[i]
+        if (t[top] == "d") {
+          printf "  %s+%s %s/  (%d files, %.1f MB)\n", A, Z, short(top), cnt[top], sz[top] / 1048576
+        } else if (fc[par = parent(top)] >= 4) {
+          if (!(par in grouped)) {
+            grouped[par] = 1
+            printf "  %s+%s %s/*  (%d files, %.1f MB)\n", A, Z, short(par), fc[par], fsz[par] / 1048576
+          }
+        } else {
+          printf "  %s+%s %s\n", A, Z, short(top)
+        }
       }
       if (!m) print "  (no new files)"
     }' "$ch/created.tsv"

@@ -1,5 +1,5 @@
 PREFIX ?= /usr/local
-SCRIPTS = bin/undoable lib/undoable/*.sh tests/run_tests.sh
+SCRIPTS = bin/undoable lib/undoable/*.sh tests/run_tests.sh install.sh
 
 .PHONY: install uninstall test lint
 

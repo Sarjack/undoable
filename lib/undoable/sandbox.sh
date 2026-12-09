@@ -16,8 +16,9 @@
 
 # Folders that need their own overlay in full mode when they're separate filesystems.
 TRY_SEPARATE=(/home /root /tmp /var /usr /usr/local /opt /srv /etc)
-# Outside your home folder, changes here are temporary files and logs, not installs.
-TRY_NOISE_RE='^/(tmp|var/tmp|var/log|var/cache|run|proc|sys|dev)/'
+# Outside your home folder, changes here are temporary files, logs and package-manager
+# bookkeeping (locks, backups), not what an install did.
+TRY_NOISE_RE='^/(tmp|var/tmp|var/log|var/cache|run|proc|sys|dev)/|^/var/lib/dpkg/(lock|lock-frontend|status-old|triggers/Lock)$|^/var/lib/apt/extended_states$'
 
 sandbox_mode() { if ((EUID == 0)); then echo full; else echo home; fi; }
 
