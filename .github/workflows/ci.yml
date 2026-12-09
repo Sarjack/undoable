@@ -9,7 +9,7 @@ jobs:
     name: ShellCheck
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - run: shellcheck --version
       - run: shellcheck -x bin/undoable lib/undoable/*.sh tests/run_tests.sh
 
@@ -17,5 +17,5 @@ jobs:
     name: Tests
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - run: bash tests/run_tests.sh

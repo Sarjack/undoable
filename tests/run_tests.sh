@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# shellcheck disable=SC2088,SC2016  # the tests match literal "~/" and "$HOME" in output
 # Tests for undoable. Each test gets its own throwaway home folder, and only the
 # PATH probe runs, so your real files, crontab and services are never touched.
 # Usage: bash tests/run_tests.sh

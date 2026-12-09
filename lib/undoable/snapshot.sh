@@ -5,6 +5,7 @@
 # from grabbing the terminal (it would stop and hang), and timeout guards
 # against startup files that never finish.
 probe_path() {
+  # shellcheck disable=SC2016  # $PATH must expand in the new shell, not this one
   timeout -k 2 15 setsid env -i HOME="$HOME" USER="${USER:-}" TERM=dumb \
     PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin \
     bash -lic 'printf "__UPATH__%s\n" "$PATH"' </dev/null 2>/dev/null |
@@ -54,6 +55,7 @@ snapshot() { # snapshot OUT_DIR
   local prune=(-path "$DATA")
   for f in "${NOISE[@]}"; do prune+=(-o -path "$HOME/$f"); done
   local -a roots
+  # shellcheck disable=SC2153  # ROOTS is set in common.sh
   IFS=: read -ra roots <<<"$ROOTS"
   for root in "${roots[@]}"; do
     [[ -d $root ]] || continue

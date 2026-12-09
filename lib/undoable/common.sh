@@ -1,5 +1,6 @@
-# shellcheck shell=bash
+# shellcheck shell=bash disable=SC2034
 # Shared settings and helpers for undoable.
+# (SC2034: the variables defined here are used by the other modules.)
 
 UNDOABLE_VERSION=0.1.0
 

@@ -1,5 +1,7 @@
-# shellcheck shell=bash
+# shellcheck shell=bash disable=SC2088,SC2030,SC2031
 # Revert: undo what a receipt recorded, as safely as possible.
+# (SC2088: "~/" is printed for display on purpose. SC2030/SC2031: the dry-run
+#  preview sets R_DRY inside a subshell on purpose, so it can't leak out.)
 #
 # Safety rules:
 #  - a file the install created is removed only if it is unchanged since then

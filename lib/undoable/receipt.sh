@@ -27,7 +27,7 @@ cmd_end() {
   snapshot "$DATA/$id/after"
   compute_changes "$DATA/$id"
   meta_set "$id" ended "$(date '+%F %T')"
-  meta_set "$id" status done
+  meta_set "$id" status "done"
   rm -f "$DATA/active"
   cmd_show "$id"
 }
