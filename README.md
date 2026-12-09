@@ -51,6 +51,7 @@ Run `undoable` with no arguments for a menu inside the terminal (whiptail).
 | `undoable revert ID [-y] [--force]` | Undo an install |
 | `undoable forget ID` | Delete a receipt |
 | `undoable rcblame [FILE] [--all]` | Which install added each line of `.bashrc`, `.profile`, … |
+| `undoable rcblame --cost` | How much each install slows down every new terminal |
 
 For a piped installer, wrap the whole pipeline:
 `undoable run -n nvm -- bash -c "curl -fsSL https://example.com/install.sh | bash"`
@@ -72,6 +73,22 @@ $ undoable rcblame
      122  alias k=kubectl
   118 other lines: there before tracking, or added by hand
 ```
+
+### What each install costs every new terminal
+
+```
+$ undoable rcblame --cost
+~/.bashrc  every new bash terminal takes 194 ms to start (bash alone: 9 ms, median of 5 runs)
+  #1 nvm                +169 ms  ###############################
+  #2 my-cli              ~0 ms
+  everything else        +17 ms  (lines not from a tracked install)
+```
+
+It starts test shells using your `.bashrc` (or `.zshrc`) with and without each
+install's lines, and times them. Your real files are never edited: bash gets
+`--rcfile` and zsh gets `ZDOTDIR` pointing at a temporary copy. `--runs N` changes how
+many times each version runs (the median counts). The test shells run your startup
+files the same way opening a terminal does.
 
 `--all` prints every line with its install, like `git blame`. Each install's added
 lines are matched as a block, so a common line such as `fi` isn't blamed on the wrong
@@ -110,7 +127,7 @@ Requires Linux with bash 4+, GNU coreutils/findutils and `patch`. The menu needs
 
 ```sh
 sudo make install          # to /usr/local; or: make install PREFIX=~/.local
-make test                  # 13 tests, each in a throwaway home folder
+make test                  # 15 tests, each in a throwaway home folder
 make lint                  # shellcheck (needs shellcheck or Docker)
 ```
 

@@ -72,11 +72,17 @@ rcblame_files() {
   done
 }
 
-cmd_rcblame() { # rcblame [FILE] [--all]
-  local all=0 want="" f files
+cmd_rcblame() { # rcblame [FILE] [--all | --cost [--runs N]]
+  local all=0 cost=0 runs=5 want="" f files
   while (($#)); do
     case $1 in
       -a | --all) all=1 ;;
+      -c | --cost) cost=1 ;;
+      --runs)
+        runs=${2:-}
+        [[ $runs =~ ^[1-9][0-9]*$ ]] || die "rcblame: --runs needs a number"
+        shift
+        ;;
       -*) die "rcblame: unknown option $1" ;;
       *) want=$1 ;;
     esac
@@ -90,15 +96,125 @@ cmd_rcblame() { # rcblame [FILE] [--all]
     [[ " ${RC_FILES[*]} " == *" $want "* ]] ||
       die "rcblame works on shell startup files: ${RC_FILES[*]}"
     [[ -f $HOME/$want ]] || die "~/$want doesn't exist"
+    if ((cost)) && ! cost_shell_for "$want" >/dev/null; then
+      die "--cost measures .bashrc and .zshrc, the files read by every new terminal"
+    fi
     files=$want
   else
     files=$(rcblame_files)
+    if ((cost)); then
+      # Only the files a new terminal reads can be timed.
+      files=$(for f in $files; do cost_shell_for "$f" >/dev/null && echo "$f"; done)
+      [[ -n $files ]] || { echo "No tracked install has changed your .bashrc or .zshrc."; return 0; }
+    fi
     [[ -n $files ]] || { echo "No tracked install has changed your shell startup files."; return 0; }
   fi
 
   for f in $files; do
-    if ((all)); then rcblame_print_all "$f"; else rcblame_print_grouped "$f"; fi
+    if ((cost)); then
+      rcblame_cost "$f" "$runs"
+    elif ((all)); then
+      rcblame_print_all "$f"
+    else
+      rcblame_print_grouped "$f"
+    fi
   done
+}
+
+# --- --cost: how much each install slows down every new terminal ---------------
+
+# Which shell reads this file at the start of every interactive session.
+cost_shell_for() {
+  case $1 in
+    .bashrc) echo bash ;;
+    .zshrc) command -v zsh >/dev/null && echo zsh ;;
+    *) return 1 ;;
+  esac
+}
+
+now_us() { # current time in microseconds (EPOCHREALTIME avoids starting a process)
+  if [[ -n ${EPOCHREALTIME:-} ]]; then
+    local t=${EPOCHREALTIME/[.,]/}
+    printf '%s' "$((10#$t))"
+  else
+    printf '%s' "$(($(date +%s%N) / 1000))"
+  fi
+}
+
+# time_startup SHELL VARIANT_DIR RUNS -> median startup time in ms.
+# VARIANT_DIR holds the startup file to use, named .bashrc or .zshrc.
+# The real file is never touched: bash gets --rcfile, zsh gets ZDOTDIR.
+# setsid stops the interactive shell from grabbing the terminal (it would hang).
+time_startup() {
+  local sh=$1 dir=$2 runs=$3 i t0 t1 ms=()
+  for ((i = 0; i <= runs; i++)); do # run 0 is a warm-up and isn't counted
+    t0=$(now_us)
+    if [[ $sh == bash ]]; then
+      timeout -k 2 20 setsid -w bash --rcfile "$dir/.bashrc" -i -c exit </dev/null >/dev/null 2>&1 || true
+    else
+      ZDOTDIR=$dir timeout -k 2 20 setsid -w zsh -i -c exit </dev/null >/dev/null 2>&1 || true
+    fi
+    t1=$(now_us)
+    if ((i > 0)); then ms+=($(((t1 - t0) / 1000))); fi
+  done
+  printf '%s\n' "${ms[@]}" | sort -n | awk '{ a[NR] = $1 } END { print a[int((NR + 1) / 2)] }'
+}
+
+rcblame_cost() { # rcblame_cost RCFILE RUNS
+  local f=$1 runs=$2 sh tmp lines id ids n
+  sh=$(cost_shell_for "$f")
+  tmp=$(mktemp -d)
+  lines=$tmp/lines
+  rcblame_lines "$f" >"$lines"
+  ids=$(awk -F'\037' '$2 != "-" { print $2 }' "$lines" | sort -nu)
+
+  # Build each version of the file in its own folder.
+  mk_variant() { # mk_variant NAME AWK-CONDITION-ON-OWNER
+    mkdir -p "$tmp/$1"
+    awk -F'\037' "$2"' { sub(/^[^\037]*\037[^\037]*\037/, ""); print }' "$lines" >"$tmp/$1/.$sh"rc
+    # zsh also reads .zshenv from ZDOTDIR; keep yours so the rest behaves as usual.
+    [[ $sh == zsh && -f $HOME/.zshenv ]] && cp "$HOME/.zshenv" "$tmp/$1/"
+    return 0
+  }
+  mk_variant full '1'
+  mk_variant none '0'
+  mk_variant untracked '$2 == "-"'
+  for id in $ids; do mk_variant "without-$id" "\$2 != \"$id\""; done
+
+  n=$(($(wc -w <<<"$ids") + 3))
+  note "timing ~/$f: $n versions × $runs runs (each opens a $sh shell) ..."
+  local full none untracked
+  full=$(time_startup "$sh" "$tmp/full" "$runs")
+  none=$(time_startup "$sh" "$tmp/none" "$runs")
+  untracked=$(time_startup "$sh" "$tmp/untracked" "$runs")
+
+  # cost of an install = full time - time without its lines
+  local rows=() c max=1
+  for id in $ids; do
+    c=$((full - $(time_startup "$sh" "$tmp/without-$id" "$runs")))
+    ((c < 0)) && c=0
+    ((c > max)) && max=$c
+    rows+=("$c"$'\037'"$id")
+  done
+  rm -rf "$tmp"
+
+  printf '%s~/%s%s  every new %s terminal takes %s%d ms%s to start %s(%s alone: %d ms, median of %d runs)%s\n' \
+    "$C_B" "$f" "$C_0" "$sh" "$C_B" "$full" "$C_0" "$C_DIM" "$sh" "$none" "$runs" "$C_0"
+  local row bar label
+  while IFS=$'\037' read -r c id; do
+    [[ -n $id ]] || continue
+    label=$(printf '#%s %s' "$id" "$(meta_get "$id" name)")
+    if ((c < 5)); then
+      printf '  %-20.20s %s  ~0 ms%s\n' "$label" "$C_DIM" "$C_0"
+    else
+      bar=$(printf '%*s' $((c * 30 / max + 1)) '' | tr ' ' '#')
+      printf '  %-20.20s %s%+5d ms%s  %s%s%s\n' "$label" "$C_WARN" "$c" "$C_0" "$C_MOD" "$bar" "$C_0"
+    fi
+  done < <(printf '%s\n' "${rows[@]}" | sort -t$'\037' -k1,1nr)
+  c=$((untracked - none))
+  ((c < 0)) && c=0
+  printf '  %-20s %+5d ms  %s(lines not from a tracked install)%s\n' "everything else" "$c" "$C_DIM" "$C_0"
+  printf '  %sCosts are measured one install at a time, so they may not add up exactly.%s\n' "$C_DIM" "$C_0"
 }
 
 # Default view: the lines each install added, grouped by install.

@@ -93,7 +93,8 @@ cmd_ui() {
     else
       items+=(new "+ Track a new install command" begin "● Start tracking a manual install")
     fi
-    items+=(rcblame "? Which install added each line of my .bashrc etc." quit "Quit")
+    items+=(rcblame "? Which install added each line of my .bashrc etc."
+      cost "⏱ How much each install slows down a new terminal" quit "Quit")
     choice=$(wt --title "undoable" --menu "Pick a receipt to see or revert it, or track something new:" \
       "$UI_H" "$UI_W" $((UI_H - 8)) "${items[@]}") || break
     case $choice in
@@ -102,6 +103,10 @@ cmd_ui() {
       begin) ui_begin ;;
       end) clear; ui_output "New receipt" cmd_end ;;
       rcblame) ui_output "Who added what to your startup files" cmd_rcblame ;;
+      cost)
+        whiptail --title "Measuring" --infobox "Opening test shells to time your startup files...\nThis takes a few seconds per install." 8 64
+        ui_output "Startup cost of each install" cmd_rcblame --cost
+        ;;
       *) ui_receipt "$choice" ;;
     esac
   done

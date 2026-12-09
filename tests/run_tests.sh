@@ -174,6 +174,21 @@ test_rcblame_still_matches_a_partly_edited_block() {
   check "the edited line isn't" grep -qE '^ +[0-9]+ │   export A=42$' <<<"$all"
 }
 
+test_rcblame_cost_blames_the_slow_install() {
+  u run -n slow-tool -- bash -c "echo 'sleep 0.3' >> ~/.bashrc" >/dev/null 2>&1
+  u run -n fast-tool -- bash -c "echo 'export FAST=1' >> ~/.bashrc" >/dev/null 2>&1
+  out=$(u rcblame --cost --runs 3 2>/dev/null)
+  slow=$(sed -nE 's/^  #1 slow-tool +\+([0-9]+) ms.*/\1/p' <<<"$out")
+  check "slow-tool costs about 300 ms (got '${slow:-none}')" test "${slow:-0}" -ge 250 -a "${slow:-0}" -le 600
+  check "fast-tool costs ~0" grep -qE '^  #2 fast-tool +~0 ms' <<<"$out"
+  check "slowest listed first" test "$(grep -m1 -oE '#[0-9]+ [a-z-]+' <<<"$out")" = "#1 slow-tool"
+  check "real .bashrc untouched" grep -qx 'sleep 0.3' "$HOME/.bashrc"
+}
+
+test_rcblame_cost_only_for_files_a_terminal_reads() {
+  check "refuses .profile" bash -c "! bash '$U' rcblame .profile --cost 2>/dev/null"
+}
+
 test_rcblame_rejects_other_files() {
   check "refuses a non-startup file" bash -c "! bash '$U' rcblame /etc/passwd 2>/dev/null"
 }

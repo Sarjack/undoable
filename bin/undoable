@@ -32,6 +32,7 @@ Usage:
   undoable forget ID [-y]                delete a receipt
   undoable rcblame [FILE] [--all]        which install added each line of .bashrc etc.
                                          (--all: every line, git-blame style)
+  undoable rcblame --cost [--runs N]     how much each install slows down every new terminal
   undoable ui                            open the menu
 
 Example:
