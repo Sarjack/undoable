@@ -47,6 +47,8 @@ Run `undoable` with no arguments for a menu inside the terminal (whiptail).
 | `undoable` / `undoable ui` | Open the menu |
 | `undoable try [-n NAME] -- COMMAND...` | Run it in a sandbox first: see what it *would* change, then decide |
 | `undoable run [-n NAME] -- COMMAND...` | Run an installer and record what it changed |
+| `undoable try URL [-- ARGS]` / `run URL [-- ARGS]` | Same, given the installer's URL: undoable keeps a copy and warns when it changes |
+| `undoable installers` | Every installer URL you've used, and how many versions of it were seen |
 | `undoable begin [NAME]` … `undoable end` | Record a manual install (several commands, a GUI installer…) |
 | `undoable list` | List receipts |
 | `undoable show ID` | Show what an install changed |
@@ -56,8 +58,41 @@ Run `undoable` with no arguments for a menu inside the terminal (whiptail).
 | `undoable rcblame [FILE] [--all]` | Which install added each line of `.bashrc`, `.profile`, … |
 | `undoable rcblame --cost` | How much each install slows down every new terminal |
 
-For a piped installer, wrap the whole pipeline:
-`undoable run -n nvm -- bash -c "curl -fsSL https://example.com/install.sh | bash"`
+For a piped installer, either wrap the whole pipeline:
+`undoable run -n nvm -- bash -c "curl -fsSL https://example.com/install.sh | bash"`,
+or better, give just the URL: `undoable run https://example.com/install.sh` (see below).
+
+## Spot installers that changed
+
+`curl … | bash` runs whatever the server sends *today*. If an installer is tampered
+with, or quietly starts doing more, you'd never know. Give undoable the URL instead,
+and it downloads the script once, keeps a copy and fingerprints it (SHA-256):
+
+```
+$ undoable try https://example.com/install.sh
+⚠ This installer CHANGED since you last used it (2026-12-10 02:33, receipt #3).
+  sha256 abdb525ee9f5 → 7f3c0e91d2a4 · 2 lines added, 0 removed
+  New lines worth a look:
+    + sudo systemctl enable tool-updater
+  Full change: diff ~/.local/share/undoable/installers/…/abdb….sh ~/.local/share/undoable/installers/…/7f3c….sh
+...
+Compared with #3 (done), this install:
+  + now also adds to ~/.profile export TOOL_TELEMETRY=1
+  + now also enables service tool-updater.service (system)
+```
+
+- **First use:** the script is saved. **Same script again:** `✓ unchanged`, and after
+  the install `✓ It did the same as #N`.
+- **Changed script:** a warning with the size of the change and the new lines that
+  look risky (`sudo`, `crontab`, `systemctl`, more downloads, `base64`, `eval`, edits
+  to startup files…). After it runs, a comparison of *what it did* with last time.
+- `run` won't run a changed installer without asking (or `--allow-changed`).
+  `try` just warns, since it's sandboxed: that's the safe way to look at a new version.
+- Saying "yes" after `try` installs from **the exact copy that was previewed**, not a
+  second download, and confirms the real install did what the preview showed.
+- The script runs with the interpreter its first line names (`#!/bin/sh`,
+  `#!/usr/bin/env bash`…), bash if none. Arguments go after `--`:
+  `undoable run https://sh.rustup.rs -- -y`.
 
 ## Try it before you install it
 
@@ -78,8 +113,9 @@ System
 Install it for real now? (tracked, so you can revert it) [y/N]
 ```
 
-Saying yes runs it again for real, tracked like `undoable run`. `--apply` and
-`--no-apply` answer for you.
+Saying yes installs it for real, tracked like `undoable run`. Given a URL, that uses
+the exact script that was previewed; given a command, the command runs again.
+`--apply` and `--no-apply` answer for you.
 
 How it works (all standard Linux features, no containers or extra software):
 
@@ -179,7 +215,7 @@ undoable --help
 
 `sudo ./install.sh --uninstall` removes it again (your receipts are kept).
 
-For development: `bash tests/run_tests.sh` runs the 20 tests, each in a throwaway home
+For development: `bash tests/run_tests.sh` runs the 25 tests, each in a throwaway home
 folder, and `make lint` runs ShellCheck. `make install` works too, if you have `make`.
 
 ## Settings
@@ -210,6 +246,7 @@ lib/undoable/receipt.sh   begin/end/run, computing the changes, list/show
 lib/undoable/revert.sh    the revert engine and its safety rules
 lib/undoable/rcblame.sh   rcblame: which install added each startup-file line
 lib/undoable/sandbox.sh   try: namespaces + overlay filesystem sandbox
+lib/undoable/installers.sh installer URLs: fingerprints, change alerts, behaviour diffs
 lib/undoable/ui.sh        whiptail menu
 tests/run_tests.sh        test suite
 install.sh                installer (no make needed); --uninstall removes it

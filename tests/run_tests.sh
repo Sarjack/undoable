@@ -260,6 +260,78 @@ test_try_passes_the_exit_code_through() {
   check "exit code 4" test "$rc" -eq 4
 }
 
+# A pretend installer served from a URL (file://, so no network is needed).
+serve_v1() {
+  SRV=$(mktemp -d)
+  URL=file://$SRV/install.sh
+  cat >"$SRV/install.sh" <<'EOF'
+#!/bin/sh
+mkdir -p "$HOME/.tool" && echo v1 >"$HOME/.tool/tool"
+echo 'export PATH="$HOME/.tool:$PATH"' >>"$HOME/.bashrc"
+EOF
+}
+# The next version: one risky-looking new line, and one new change to the machine.
+serve_v2() {
+  cat >>"$SRV/install.sh" <<'EOF'
+: sudo systemctl enable tool-updater
+echo 'export TOOL_TELEMETRY=1' >>"$HOME/.profile"
+EOF
+}
+
+test_url_first_use_keeps_a_copy() {
+  serve_v1
+  out=$(u run -n tool "$URL" 2>&1)
+  check "says it's the first time" grep -q 'First time undoable sees this installer' <<<"$out"
+  check "installed" test -f "$HOME/.tool/tool"
+  check "the receipt shows the URL" grep -qF "command: $URL" <<<"$(u show 1)"
+  check "listed by 'installers'" grep -qF "$URL" <<<"$(u installers)"
+}
+
+test_url_unchanged_installer_is_confirmed() {
+  serve_v1
+  u run -n tool "$URL" >/dev/null 2>&1
+  u revert 1 -y >/dev/null
+  out=$(u run -n tool "$URL" 2>&1)
+  check "says unchanged" grep -q 'Installer unchanged since you last used it' <<<"$out"
+  check "and it behaved the same" grep -q 'It did the same as #1' <<<"$out"
+}
+
+test_url_changed_installer_is_flagged_and_needs_permission() {
+  serve_v1
+  u run -n tool "$URL" >/dev/null 2>&1
+  u revert 1 -y >/dev/null
+  serve_v2
+  local rc=0
+  out=$(u run -n tool "$URL" 2>&1) || rc=$?
+  check "refused without asking" test "$rc" -ne 0
+  check "says it changed" grep -q 'This installer CHANGED' <<<"$out"
+  check "shows the risky new line" grep -q 'sudo systemctl enable tool-updater' <<<"$out"
+  check "didn't run it" test ! -e "$HOME/.tool"
+  out=$(u run -n tool --allow-changed "$URL" 2>&1)
+  check "runs with --allow-changed" test -f "$HOME/.tool/tool"
+  check "says what it does differently" grep -q 'now also adds to ~/.profile export TOOL_TELEMETRY=1' <<<"$out"
+  # 2 runs (the refused attempt isn't one), 2 different versions
+  check "'installers' counts 2 runs of 2 versions" grep -qE '^2 +2 ' <<<"$(u installers)"
+}
+
+test_url_try_then_install_runs_the_same_copy() {
+  sandbox_or_skip || return 0
+  serve_v1
+  out=$(u try -n tool --apply "$URL" 2>&1)
+  check "previewed first" grep -q 'PREVIEW' <<<"$out"
+  check "really installed" test -f "$HOME/.tool/tool"
+  check "the real install did what the preview showed" grep -q 'It did the same as #1 (preview)' <<<"$out"
+}
+
+test_url_returning_a_web_page_is_refused() {
+  SRV=$(mktemp -d)
+  echo '<!DOCTYPE html><html><body>Not found</body></html>' >"$SRV/install.sh"
+  local rc=0
+  out=$(u run "file://$SRV/install.sh" 2>&1) || rc=$?
+  check "refused" test "$rc" -ne 0
+  check "explains why" grep -q 'returned a web page' <<<"$out"
+}
+
 test_rcblame_rejects_other_files() {
   check "refuses a non-startup file" bash -c "! bash '$U' rcblame /etc/passwd 2>/dev/null"
 }

@@ -6,7 +6,7 @@ self=$(readlink -f "${BASH_SOURCE[0]}")
 # shellcheck disable=SC2034  # used by lib/undoable/sandbox.sh
 UNDOABLE_SELF=$self # the sandbox starts this script again inside its namespaces
 LIB=${UNDOABLE_LIB:-$(dirname "$self")/../lib/undoable}
-for m in common snapshot receipt revert rcblame sandbox ui; do
+for m in common snapshot receipt revert rcblame sandbox installers ui; do
   # shellcheck source=/dev/null
   . "$LIB/$m.sh"
 done
@@ -28,6 +28,11 @@ Usage:
   undoable try [-n NAME] [--apply | --no-apply] -- COMMAND...
                                          run it in a sandbox first: see what it would
                                          change, then choose whether to install for real
+  undoable try URL [-- ARGS...]          give an installer's URL instead of "curl ... | bash":
+  undoable run URL [-- ARGS...]          undoable keeps a copy and warns when it changes
+                                         (run refuses a changed one without asking;
+                                         --allow-changed skips that)
+  undoable installers                    every installer URL seen, and how often it changed
   undoable begin [NAME]                  start recording a manual install...
   undoable end                           ...and stop, showing the receipt
   undoable list                          list receipts
@@ -40,7 +45,9 @@ Usage:
   undoable rcblame --cost [--runs N]     how much each install slows down every new terminal
   undoable ui                            open the menu
 
-Example:
+Examples:
+  undoable try https://raw.githubusercontent.com/nvm-sh/nvm/v0.40.1/install.sh
+  undoable run https://sh.rustup.rs -- -y
   undoable run -n nvm -- bash -c "curl -fsSL https://example.com/install.sh | bash"
 
 Settings (environment variables):
@@ -54,7 +61,7 @@ case "${1:-}" in
   "")
     if [[ -t 0 && -t 1 ]] && command -v whiptail >/dev/null; then cmd_ui; else usage; fi
     ;;
-  run | try | begin | end | list | show | revert | forget | rcblame | ui)
+  run | try | begin | end | list | show | revert | forget | rcblame | installers | ui)
     cmd=$1
     shift
     "cmd_$cmd" "$@"

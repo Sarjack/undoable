@@ -32,14 +32,58 @@ cmd_end() {
   cmd_show "$id"
 }
 
-cmd_run() { # run [-n NAME] -- COMMAND...
-  local name=""
-  [[ ${1:-} == -n ]] && { name=${2:?run: -n needs a name}; shift 2; }
+cmd_run() { # run [-n NAME] [--allow-changed] -- COMMAND...   or   run [...] URL [-- ARGS...]
+  local name="" allow_changed=0
+  while (($#)); do
+    case $1 in
+      -n) name=${2:?run: -n needs a name}; shift 2 ;;
+      --allow-changed) allow_changed=1; shift ;;
+      --) shift; break ;;
+      *) break ;;
+    esac
+  done
+  (($#)) || die "usage: undoable run [-n NAME] -- COMMAND...   or   undoable run [-n NAME] URL [-- ARGS...]"
+
+  if ! is_url "$1"; then
+    track_command "${name:-$(printf '%s' "$*" | cut -c1-40)}" "$(quote_cmd "$@")" "$@"
+    return
+  fi
+
+  # An installer URL: fetch it once, check it against the last version seen.
+  local url=$1
+  shift
   [[ ${1:-} == -- ]] && shift
-  (($#)) || die "usage: undoable run [-n NAME] -- COMMAND..."
-  cmd_begin "${name:-$(printf '%s' "$*" | cut -c1-40)}"
-  meta_set "$CUR_ID" command "$(quote_cmd "$@")"
-  local rc=0
+  fetch_installer "$url"
+  if ! installer_status; then
+    if ((!allow_changed)); then
+      echo "  Tip: preview what the new version does first: undoable try $url"
+      if [[ -t 0 ]]; then
+        confirm "Run the changed installer for real anyway?" || { echo "Nothing was run."; return 1; }
+      else
+        die "not running a changed installer without asking; pass --allow-changed to run it anyway"
+      fi
+    fi
+  fi
+  run_installer "${name:-$(url_name "$url")}" "$url" "$INST_PREV_ID" "$@"
+}
+
+# run_installer NAME URL PREVIOUS-ID ARGS...: run the fetched script (INST_*) tracked,
+# then record it and compare its behaviour with the previous receipt for this URL.
+run_installer() {
+  local name=$1 url=$2 prev=$3 rc=0
+  shift 3
+  track_command "$name" "$(quote_cmd "$url" "$@")" "$INST_INTERP" "$INST_FILE" "$@" || rc=$?
+  installer_record "$CUR_ID"
+  if [[ -n $prev ]]; then behaviour_diff "$prev" "$CUR_ID"; fi
+  return "$rc"
+}
+
+# track_command NAME SHOWN-COMMAND COMMAND...: run COMMAND between two snapshots.
+track_command() {
+  local name=$1 shown=$2 rc=0
+  shift 2
+  cmd_begin "$name"
+  meta_set "$CUR_ID" command "$shown"
   trap ':' INT # Ctrl+C stops the installer, but we still take the 'after' snapshot
   "$@" || rc=$?
   trap - INT

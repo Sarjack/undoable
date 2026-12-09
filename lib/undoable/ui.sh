@@ -59,25 +59,37 @@ ui_receipt() {
 
 ui_new() {
   local cmd name
-  cmd=$(wt --title "Track a new install" --inputbox "Command to run, exactly as you'd type it.\n\nExample:  curl -fsSL https://example.com/install.sh | bash" 12 "$UI_W") || return 0
+  cmd=$(wt --title "Track a new install" --inputbox "The installer's URL (undoable keeps a copy and warns when it changes), or a command exactly as you'd type it.\n\nExamples:  https://example.com/install.sh\n           curl -fsSL https://example.com/install.sh | bash" 13 "$UI_W") || return 0
   [[ -n $cmd ]] || return 0
-  name=$(wt --title "Track a new install" --inputbox "A short name for this receipt:" 10 "$UI_W" "$(printf '%s' "$cmd" | cut -c1-30)") || return 0
+  local default
+  if is_url "$cmd"; then default=$(url_name "$cmd"); else default=$(printf '%s' "$cmd" | cut -c1-30); fi
+  name=$(wt --title "Track a new install" --inputbox "A short name for this receipt:" 10 "$UI_W" "$default") || return 0
   clear
   echo "Running: $cmd"
   echo
-  (cmd_run -n "${name:-$cmd}" -- bash -c "$cmd") || true
+  if is_url "$cmd"; then
+    (cmd_run -n "${name:-$default}" "$cmd") || true
+  else
+    (cmd_run -n "${name:-$cmd}" -- bash -c "$cmd") || true
+  fi
   ui_pause
 }
 
 ui_try() {
   local cmd name
-  cmd=$(wt --title "Try an install in a sandbox" --inputbox "Command to try. It runs in a sandbox: you'll see what it would change, and nothing on your machine changes unless you then say yes.\n\nExample:  curl -fsSL https://example.com/install.sh | bash" 13 "$UI_W") || return 0
+  cmd=$(wt --title "Try an install in a sandbox" --inputbox "The installer's URL (best: undoable keeps a copy and warns when it changes), or a whole command. It runs in a sandbox: nothing on your machine changes unless you then say yes.\n\nExamples:  https://example.com/install.sh\n           curl -fsSL https://example.com/install.sh | bash" 14 "$UI_W") || return 0
   [[ -n $cmd ]] || return 0
-  name=$(wt --title "Try an install in a sandbox" --inputbox "A short name for this receipt:" 10 "$UI_W" "$(printf '%s' "$cmd" | cut -c1-30)") || return 0
+  local default
+  if is_url "$cmd"; then default=$(url_name "$cmd"); else default=$(printf '%s' "$cmd" | cut -c1-30); fi
+  name=$(wt --title "Try an install in a sandbox" --inputbox "A short name for this receipt:" 10 "$UI_W" "$default") || return 0
   clear
   echo "Trying in a sandbox: $cmd"
   echo
-  (cmd_try -n "${name:-$cmd}" -- bash -c "$cmd") || true
+  if is_url "$cmd"; then
+    (cmd_try -n "${name:-$default}" "$cmd") || true
+  else
+    (cmd_try -n "${name:-$cmd}" -- bash -c "$cmd") || true
+  fi
   ui_pause
 }
 
@@ -106,7 +118,8 @@ cmd_ui() {
       items+=(try "▶ Try an install in a sandbox first (changes nothing)"
         new "+ Track a new install command" begin "● Start tracking a manual install")
     fi
-    items+=(rcblame "? Which install added each line of my .bashrc etc."
+    items+=(installers "≡ Installers I've used, and which ones changed"
+      rcblame "? Which install added each line of my .bashrc etc."
       cost "⏱ How much each install slows down a new terminal" quit "Quit")
     choice=$(wt --title "undoable" --menu "Pick a receipt to see or revert it, or track something new:" \
       "$UI_H" "$UI_W" $((UI_H - 8)) "${items[@]}") || break
@@ -117,6 +130,7 @@ cmd_ui() {
       begin) ui_begin ;;
       end) clear; ui_output "New receipt" cmd_end ;;
       rcblame) ui_output "Who added what to your startup files" cmd_rcblame ;;
+      installers) ui_output "Installers you've used" cmd_installers ;;
       cost)
         whiptail --title "Measuring" --infobox "Opening test shells to time your startup files...\nThis takes a few seconds per install." 8 64
         ui_output "Startup cost of each install" cmd_rcblame --cost

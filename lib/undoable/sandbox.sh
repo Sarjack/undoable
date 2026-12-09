@@ -33,7 +33,7 @@ sandbox_check() {
   fi
 }
 
-cmd_try() { # try [-n NAME] [--apply | --no-apply] -- COMMAND...
+cmd_try() { # try [-n NAME] [--apply | --no-apply] -- COMMAND...   or   try [...] URL [-- ARGS...]
   local name="" apply=ask
   while (($#)); do
     case $1 in
@@ -44,10 +44,31 @@ cmd_try() { # try [-n NAME] [--apply | --no-apply] -- COMMAND...
       *) break ;;
     esac
   done
-  (($#)) || die "usage: undoable try [-n NAME] [--apply | --no-apply] -- COMMAND..."
+  (($#)) || die "usage: undoable try [-n NAME] [--apply | --no-apply] -- COMMAND...   or   undoable try URL [-- ARGS...]"
   local why
   why=$(sandbox_check) || die "$why"
   [[ -f $DATA/active ]] && die "receipt #$(cat "$DATA/active") is still recording; finish it with 'undoable end' first"
+
+  # An installer URL: fetch it once and say whether it changed since last time.
+  # (A change is only a warning here: this is a sandbox.) The preview, and the
+  # real install if you say yes, both run this exact downloaded copy.
+  local url="" shown prev=""
+  local -a uargs=()
+  if is_url "$1"; then
+    url=$1
+    shift
+    [[ ${1:-} == -- ]] && shift
+    uargs=("$@")
+    fetch_installer "$url"
+    installer_status || true
+    prev=$INST_PREV_ID
+    name=${name:-$(url_name "$url")}
+    shown=$(quote_cmd "$url" "$@")
+    set -- "$INST_INTERP" "$INST_FILE" "$@"
+  else
+    name=${name:-$(printf '%s' "$*" | cut -c1-40)}
+    shown=$(quote_cmd "$@")
+  fi
 
   local last id d sb mode T rc=0
   mkdir -p "$DATA"
@@ -56,10 +77,9 @@ cmd_try() { # try [-n NAME] [--apply | --no-apply] -- COMMAND...
   d=$DATA/$id
   sb=$d/sandbox
   mkdir -p "$d/changes/rc" "$sb"
-  name=${name:-$(printf '%s' "$*" | cut -c1-40)}
   mode=$(sandbox_mode)
   printf 'name=%s\nstarted=%s\nstatus=tracking\n' "$name" "$(date '+%F %T')" >"$d/meta"
-  meta_set "$id" command "$(quote_cmd "$@")"
+  meta_set "$id" command "$shown"
   meta_set "$id" sandbox "$mode"
 
   probe_path | LC_ALL=C sort -u >"$sb/path.before"
@@ -85,7 +105,9 @@ cmd_try() { # try [-n NAME] [--apply | --no-apply] -- COMMAND...
   try_changes "$d"
   meta_set "$id" ended "$(date '+%F %T')"
   meta_set "$id" status preview
+  [[ -n $url ]] && installer_record "$id"
   cmd_show "$id"
+  [[ -n $prev ]] && behaviour_diff "$prev" "$id"
 
   local go=0
   case $apply in
@@ -94,10 +116,19 @@ cmd_try() { # try [-n NAME] [--apply | --no-apply] -- COMMAND...
   esac
   if ((go)); then
     echo
-    cmd_run -n "$name" -- "$@"
+    if [[ -n $url ]]; then
+      # The same downloaded copy, so the real install can be checked against the preview.
+      run_installer "$name" "$url" "$id" "${uargs[@]}"
+    else
+      cmd_run -n "$name" -- "$@"
+    fi
     return
   fi
-  echo "Nothing was installed. To install it for real later: undoable run -n $(quote_cmd "$name") -- $(quote_cmd "$@")"
+  if [[ -n $url ]]; then
+    echo "Nothing was installed. To install it for real later: undoable run $shown"
+  else
+    echo "Nothing was installed. To install it for real later: undoable run -n $(quote_cmd "$name") -- $shown"
+  fi
   return "$rc"
 }
 

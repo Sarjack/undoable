@@ -2,7 +2,7 @@
 # Shared settings and helpers for undoable.
 # (SC2034: the variables defined here are used by the other modules.)
 
-UNDOABLE_VERSION=0.1.0
+UNDOABLE_VERSION=0.2.0
 
 # Where receipts live, which folders get snapshotted, and which extra probes run.
 DATA="${UNDOABLE_DATA:-${XDG_DATA_HOME:-$HOME/.local/share}/undoable}"
