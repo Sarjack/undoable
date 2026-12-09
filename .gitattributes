@@ -1,0 +1,2 @@
+# Shell scripts break with Windows line endings: always store and check out LF.
+* text=auto eol=lf

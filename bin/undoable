@@ -1,0 +1,57 @@
+#!/usr/bin/env bash
+# undoable — install receipts for anything you run, and a way to take it back.
+set -euo pipefail
+
+self=$(readlink -f "${BASH_SOURCE[0]}")
+LIB=${UNDOABLE_LIB:-$(dirname "$self")/../lib/undoable}
+for m in common snapshot receipt revert ui; do
+  # shellcheck source=/dev/null
+  . "$LIB/$m.sh"
+done
+
+# Fail early and clearly rather than halfway through a revert.
+missing=()
+for tool in find awk sed sort comm cmp diff patch timeout setsid; do
+  command -v "$tool" >/dev/null || missing+=("$tool")
+done
+((${#missing[@]})) && die "missing required tools: ${missing[*]} (on Debian/Ubuntu: sudo apt install diffutils patch)"
+
+usage() {
+  cat <<'EOF'
+undoable — install receipts for anything you run, and a way to take it back
+
+Usage:
+  undoable                               open the menu (in a terminal)
+  undoable run [-n NAME] -- COMMAND...   run an installer and record everything it changed
+  undoable begin [NAME]                  start recording a manual install...
+  undoable end                           ...and stop, showing the receipt
+  undoable list                          list receipts
+  undoable show ID                       show what an install changed
+  undoable revert ID [--dry-run] [--force] [-y]
+                                         undo an install (--dry-run previews it)
+  undoable forget ID [-y]                delete a receipt
+  undoable ui                            open the menu
+
+Example:
+  undoable run -n nvm -- bash -c "curl -fsSL https://example.com/install.sh | bash"
+
+Settings (environment variables):
+  UNDOABLE_ROOTS   folders to watch, ':'-separated  (default: $HOME:/usr/local:/opt)
+  UNDOABLE_PROBES  extra checks to run           (default: path cron units ports pkgs)
+  UNDOABLE_DATA    where receipts are kept       (default: ~/.local/share/undoable)
+EOF
+}
+
+case "${1:-}" in
+  "")
+    if [[ -t 0 && -t 1 ]] && command -v whiptail >/dev/null; then cmd_ui; else usage; fi
+    ;;
+  run | begin | end | list | show | revert | forget | ui)
+    cmd=$1
+    shift
+    "cmd_$cmd" "$@"
+    ;;
+  -h | --help | help) usage ;;
+  -V | --version | version) echo "undoable $UNDOABLE_VERSION" ;;
+  *) die "unknown command '$1' (see: undoable --help)" ;;
+esac

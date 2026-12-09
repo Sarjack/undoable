@@ -1,0 +1,119 @@
+# undoable
+
+**Install receipts for anything you run, and a way to take it back.**
+
+Developers run installers like `curl -fsSL https://… | bash` all the time (nvm, rustup,
+oh-my-zsh, vendor CLIs). They scatter files across your home folder, append lines to
+`.bashrc`, add cron jobs, enable services, and rarely ship an uninstaller.
+`undoable` records everything an install changes and can revert it.
+
+```
+$ undoable run -n demo-agent -- bash install.sh
+
+Install receipt #1 — demo-agent
+  started 2026-12-10 00:49:28 · status done · exit 0
+Files
+  + ~/.demo/  (1 files, 0.0 MB)
+Shell startup files
+  ~ ~/.bashrc
+      +export PATH="$HOME/.demo:$PATH"
+System
+  + PATH entry ~/.demo
+  + cron job   */30 * * * * ~/.demo/demo-agent --update
+  + listening  tcp 0.0.0.0:8399 users:(("python3",pid=9093,fd=3))
+Heads up
+  ! it changed your shell startup files
+  ! it added scheduled jobs that will keep running
+  ! something started listening on the network
+
+$ undoable revert 1 -y
+Reverting install #1 — demo-agent
+  removed      cron job */30 * * * * ~/.demo/demo-agent --update
+  restored     ~/.bashrc
+  removed      1 of 1 files the install created, and its empty folders
+  running      tcp 0.0.0.0:8399 users:(("python3",pid=9093,fd=3)) — stop it with: kill 9093
+```
+
+Run `undoable` with no arguments for a menu inside the terminal (whiptail).
+
+## Usage
+
+| Command | What it does |
+|---|---|
+| `undoable` / `undoable ui` | Open the menu |
+| `undoable run [-n NAME] -- COMMAND...` | Run an installer and record what it changed |
+| `undoable begin [NAME]` … `undoable end` | Record a manual install (several commands, a GUI installer…) |
+| `undoable list` | List receipts |
+| `undoable show ID` | Show what an install changed |
+| `undoable revert ID --dry-run` | Preview a revert without changing anything |
+| `undoable revert ID [-y] [--force]` | Undo an install |
+| `undoable forget ID` | Delete a receipt |
+
+For a piped installer, wrap the whole pipeline:
+`undoable run -n nvm -- bash -c "curl -fsSL https://example.com/install.sh | bash"`
+
+## What it records
+
+| | How |
+|---|---|
+| Files created, changed, deleted | `find -printf` listing (type, size, mtime) of each watched folder, before vs after |
+| Shell startup files (`.bashrc`, `.profile`, `.zshrc`, …) | Copies before and after, kept as a line-level `diff -u` |
+| PATH | What a fresh login shell sees, before vs after |
+| Cron jobs | `crontab -l` |
+| Services | `systemctl list-unit-files` (user and system) |
+| Listening ports | `ss -tulnp` |
+| apt packages | `dpkg-query -W` |
+
+## How revert stays safe
+
+- A file the install created is removed only if it is **unchanged since the install**
+  (same type, size and modification time). Files you edited are kept and listed. `--force` overrides this.
+- Folders are removed only when empty, so anything you added inside them stays.
+- Startup files are **patched in reverse** (`patch -R`): only the installer's lines come
+  out, and lines you added afterwards stay. The current version is backed up first.
+- Cron: only the lines the installer added are removed.
+- Anything that needs root (files outside your home, system services, apt packages)
+  goes into `revert-as-root.sh` for you to review and run with `sudo`. Package removal
+  always goes there, even when you're root.
+- `--dry-run` shows the exact plan, and `revert` without `-y` shows it and asks first.
+
+## Install
+
+Requires Linux with bash 4+, GNU coreutils/findutils and `patch`. The menu needs
+`whiptail` (preinstalled on Ubuntu/Debian). On Windows, use WSL.
+
+```sh
+sudo make install          # to /usr/local; or: make install PREFIX=~/.local
+make test                  # 9 tests, each in a throwaway home folder
+make lint                  # shellcheck (needs shellcheck or Docker)
+```
+
+## Settings
+
+| Variable | Default |
+|---|---|
+| `UNDOABLE_ROOTS` folders to watch, `:`-separated | `$HOME:/usr/local:/opt` |
+| `UNDOABLE_PROBES` extra checks | `path cron units ports pkgs` |
+| `UNDOABLE_DATA` where receipts live | `~/.local/share/undoable` |
+
+## Limitations
+
+- **Changed or deleted files can't be restored**, because no copy is kept (except startup files).
+  They are listed in the receipt.
+- Anything else that runs during the install is attributed to it. Busy files like shell
+  history are ignored. Avoid doing other work while tracking.
+- Folders outside `UNDOABLE_ROOTS` aren't watched (add `/etc` if you need it; it's slower).
+- Running processes are reported with their PID, not killed.
+- Linux only (uses GNU `find -printf`, `ss`, `systemctl`, `dpkg`).
+
+## Layout
+
+```
+bin/undoable              entry point: parses the command and dispatches
+lib/undoable/common.sh    settings, colours, receipt metadata
+lib/undoable/snapshot.sh  file listing + probes (PATH, cron, services, ports, packages)
+lib/undoable/receipt.sh   begin/end/run, computing the changes, list/show
+lib/undoable/revert.sh    the revert engine and its safety rules
+lib/undoable/ui.sh        whiptail menu
+tests/run_tests.sh        test suite
+```
