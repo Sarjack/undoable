@@ -139,6 +139,45 @@ test_forget_deletes_the_receipt() {
   check "file stays" test -f "$HOME/x"
 }
 
+# Two installers that both append an if-block ending in "fi" to .bashrc.
+two_installs() {
+  u run -n tool-a -- bash -c "printf 'if [ -d ~/.a ]; then\n  export A=1\nfi\n' >> ~/.bashrc" >/dev/null 2>&1
+  u run -n tool-b -- bash -c "printf 'if [ -d ~/.b ]; then\n  export B=2\nfi\n' >> ~/.bashrc" >/dev/null 2>&1
+  echo 'export MINE=1' >>"$HOME/.bashrc"
+}
+
+test_rcblame_names_the_install_for_each_line() {
+  two_installs
+  out=$(u rcblame)
+  check "groups tool-a's lines" grep -q '#1 tool-a' <<<"$out"
+  check "groups tool-b's lines" grep -q '#2 tool-b' <<<"$out"
+  check "counts the other lines" grep -q '3 other lines' <<<"$out"
+  all=$(u rcblame ~/.bashrc --all)
+  check "your own line has no install" grep -qE '^ +[0-9]+ │ export MINE=1$' <<<"$all"
+  check "tool-b's 'fi' is blamed on tool-b" grep -qE '^#2 tool-b +[0-9]+ │ fi$' <<<"$all"
+  check "keeps indentation" grep -qE '^#1 tool-a +[0-9]+ │   export A=1$' <<<"$all"
+}
+
+test_rcblame_skips_reverted_installs() {
+  two_installs
+  u revert 2 -y >/dev/null
+  out=$(u rcblame)
+  check "tool-a still shown" grep -q '#1 tool-a' <<<"$out"
+  check "tool-b gone" bash -c "! grep -q 'tool-b' <<<\"\$1\"" _ "$out"
+}
+
+test_rcblame_still_matches_a_partly_edited_block() {
+  two_installs
+  sed -i 's/export A=1/export A=42/' "$HOME/.bashrc"
+  all=$(u rcblame .bashrc --all)
+  check "the untouched distinctive line is still tool-a's" grep -qE '^#1 tool-a +[0-9]+ │ if \[ -d ~/.a \]; then$' <<<"$all"
+  check "the edited line isn't" grep -qE '^ +[0-9]+ │   export A=42$' <<<"$all"
+}
+
+test_rcblame_rejects_other_files() {
+  check "refuses a non-startup file" bash -c "! bash '$U' rcblame /etc/passwd 2>/dev/null"
+}
+
 # --- run ---------------------------------------------------------------------
 echo "undoable tests"
 for t in $(declare -F | awk '{print $3}' | grep '^test_'); do run_test "$t"; done

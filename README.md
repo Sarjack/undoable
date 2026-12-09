@@ -50,9 +50,33 @@ Run `undoable` with no arguments for a menu inside the terminal (whiptail).
 | `undoable revert ID --dry-run` | Preview a revert without changing anything |
 | `undoable revert ID [-y] [--force]` | Undo an install |
 | `undoable forget ID` | Delete a receipt |
+| `undoable rcblame [FILE] [--all]` | Which install added each line of `.bashrc`, `.profile`, … |
 
 For a piped installer, wrap the whole pipeline:
 `undoable run -n nvm -- bash -c "curl -fsSL https://example.com/install.sh | bash"`
+
+## Who put that in my .bashrc?
+
+After a few installers, nobody remembers where half of `.bashrc` came from.
+`rcblame` traces each line back to the install that added it:
+
+```
+$ undoable rcblame
+~/.bashrc
+  #1 nvm · 2026-12-10 01:13:35
+     118
+     119  export NVM_DIR="$HOME/.nvm"
+     120  [ -s "$NVM_DIR/nvm.sh" ] && \. "$NVM_DIR/nvm.sh"  # This loads nvm
+     121  [ -s "$NVM_DIR/bash_completion" ] && \. "$NVM_DIR/bash_completion"  # This loads nvm bash_completion
+  #2 my-cli · 2026-12-10 01:13:43
+     122  alias k=kubectl
+  118 other lines: there before tracking, or added by hand
+```
+
+`--all` prints every line with its install, like `git blame`. Each install's added
+lines are matched as a block, so a common line such as `fi` isn't blamed on the wrong
+install. If you've edited part of a block, its distinctive lines still match.
+Reverted installs are left out.
 
 ## What it records
 
@@ -86,7 +110,7 @@ Requires Linux with bash 4+, GNU coreutils/findutils and `patch`. The menu needs
 
 ```sh
 sudo make install          # to /usr/local; or: make install PREFIX=~/.local
-make test                  # 9 tests, each in a throwaway home folder
+make test                  # 13 tests, each in a throwaway home folder
 make lint                  # shellcheck (needs shellcheck or Docker)
 ```
 
@@ -116,6 +140,7 @@ lib/undoable/common.sh    settings, colours, receipt metadata
 lib/undoable/snapshot.sh  file listing + probes (PATH, cron, services, ports, packages)
 lib/undoable/receipt.sh   begin/end/run, computing the changes, list/show
 lib/undoable/revert.sh    the revert engine and its safety rules
+lib/undoable/rcblame.sh   rcblame: which install added each startup-file line
 lib/undoable/ui.sh        whiptail menu
 tests/run_tests.sh        test suite
 .github/workflows/ci.yml  runs ShellCheck and the tests on every push

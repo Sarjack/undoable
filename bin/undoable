@@ -4,7 +4,7 @@ set -euo pipefail
 
 self=$(readlink -f "${BASH_SOURCE[0]}")
 LIB=${UNDOABLE_LIB:-$(dirname "$self")/../lib/undoable}
-for m in common snapshot receipt revert ui; do
+for m in common snapshot receipt revert rcblame ui; do
   # shellcheck source=/dev/null
   . "$LIB/$m.sh"
 done
@@ -30,6 +30,8 @@ Usage:
   undoable revert ID [--dry-run] [--force] [-y]
                                          undo an install (--dry-run previews it)
   undoable forget ID [-y]                delete a receipt
+  undoable rcblame [FILE] [--all]        which install added each line of .bashrc etc.
+                                         (--all: every line, git-blame style)
   undoable ui                            open the menu
 
 Example:
@@ -46,7 +48,7 @@ case "${1:-}" in
   "")
     if [[ -t 0 && -t 1 ]] && command -v whiptail >/dev/null; then cmd_ui; else usage; fi
     ;;
-  run | begin | end | list | show | revert | forget | ui)
+  run | begin | end | list | show | revert | forget | rcblame | ui)
     cmd=$1
     shift
     "cmd_$cmd" "$@"

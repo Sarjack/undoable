@@ -93,7 +93,7 @@ cmd_ui() {
     else
       items+=(new "+ Track a new install command" begin "● Start tracking a manual install")
     fi
-    items+=(quit "Quit")
+    items+=(rcblame "? Which install added each line of my .bashrc etc." quit "Quit")
     choice=$(wt --title "undoable" --menu "Pick a receipt to see or revert it, or track something new:" \
       "$UI_H" "$UI_W" $((UI_H - 8)) "${items[@]}") || break
     case $choice in
@@ -101,6 +101,7 @@ cmd_ui() {
       new) ui_new ;;
       begin) ui_begin ;;
       end) clear; ui_output "New receipt" cmd_end ;;
+      rcblame) ui_output "Who added what to your startup files" cmd_rcblame ;;
       *) ui_receipt "$choice" ;;
     esac
   done
