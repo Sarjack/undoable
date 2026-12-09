@@ -4,6 +4,8 @@
 
 **Install receipts for anything you run, and a way to take it back.**
 
+![undoable demo: preview the nvm installer in a sandbox, install it, measure its startup cost, then revert it](demo/demo.gif)
+
 Developers run installers like `curl -fsSL https://… | bash` all the time (nvm, rustup,
 oh-my-zsh, vendor CLIs). They scatter files across your home folder, append lines to
 `.bashrc`, add cron jobs, enable services, and rarely ship an uninstaller.
@@ -205,6 +207,7 @@ lib/undoable/sandbox.sh   try: namespaces + overlay filesystem sandbox
 lib/undoable/ui.sh        whiptail menu
 tests/run_tests.sh        test suite
 .github/workflows/ci.yml  runs ShellCheck and the tests on every push
+demo/demo.tape            the README demo; regenerate with: vhs demo/demo.tape
 ```
 
 ---

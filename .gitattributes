@@ -1,2 +1,5 @@
 # Shell scripts break with Windows line endings: always store and check out LF.
 * text=auto eol=lf
+# Images are binary: never touch their bytes.
+*.gif binary
+*.png binary
