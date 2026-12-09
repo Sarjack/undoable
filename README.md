@@ -117,3 +117,7 @@ lib/undoable/revert.sh    the revert engine and its safety rules
 lib/undoable/ui.sh        whiptail menu
 tests/run_tests.sh        test suite
 ```
+
+---
+
+This project isn't open source. Please don't reuse the code without asking.
