@@ -138,6 +138,7 @@ sandbox_inner() {
       touch "$root$rv"
       mount --bind "$rv" "$root$rv"
     fi
+    # shellcheck disable=SC2016  # $1 and $@ belong to the shell started inside the sandbox
     chroot "$root" /bin/sh -c 'cd "$1" 2>/dev/null || cd /; shift; exec "$@"' sh "$PWD" "$@" || rc=$?
   else
     ovl "$HOME" "$HOME"
