@@ -38,7 +38,7 @@ cmd_run() { # run [-n NAME] -- COMMAND...
   [[ ${1:-} == -- ]] && shift
   (($#)) || die "usage: undoable run [-n NAME] -- COMMAND..."
   cmd_begin "${name:-$(printf '%s' "$*" | cut -c1-40)}"
-  meta_set "$CUR_ID" command "$*"
+  meta_set "$CUR_ID" command "$(quote_cmd "$@")"
   local rc=0
   trap ':' INT # Ctrl+C stops the installer, but we still take the 'after' snapshot
   "$@" || rc=$?
@@ -46,6 +46,22 @@ cmd_run() { # run [-n NAME] -- COMMAND...
   meta_set "$CUR_ID" exit_code "$rc"
   cmd_end
   return "$rc"
+}
+
+# The command as you'd type it: words with spaces or shell symbols get quotes,
+# so  bash -c "curl ... | bash"  is shown (and can be copied) as such.
+quote_cmd() {
+  local a out=()
+  for a in "$@"; do
+    if [[ $a =~ ^[A-Za-z0-9_./:=@%+,-]+$ ]]; then
+      out+=("$a")
+    elif [[ $a != *\'* ]]; then
+      out+=("'$a'")
+    else
+      out+=("$(printf '%q' "$a")")
+    fi
+  done
+  printf '%s' "${out[*]}"
 }
 
 compute_changes() { # compute_changes RECEIPT_DIR

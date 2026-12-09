@@ -120,6 +120,7 @@ test_exit_code_passes_through() {
   u run -n failing -- bash -c 'touch ~/half-done; exit 3' >/dev/null 2>&1 || rc=$?
   check "exit code 3" test "$rc" -eq 3
   check "receipt still made" grep -q '+ ~/half-done' <<<"$(u show 1)"
+  check "command shown with its quotes" grep -qF "command: bash -c 'touch ~/half-done; exit 3'" <<<"$(u show 1)"
 }
 
 test_manual_begin_end() {
