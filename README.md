@@ -1,5 +1,7 @@
 # undoable
 
+[![tests](https://github.com/Sarjack/undoable/actions/workflows/ci.yml/badge.svg)](https://github.com/Sarjack/undoable/actions/workflows/ci.yml)
+
 **Install receipts for anything you run, and a way to take it back.**
 
 Developers run installers like `curl -fsSL https://… | bash` all the time (nvm, rustup,
@@ -116,6 +118,7 @@ lib/undoable/receipt.sh   begin/end/run, computing the changes, list/show
 lib/undoable/revert.sh    the revert engine and its safety rules
 lib/undoable/ui.sh        whiptail menu
 tests/run_tests.sh        test suite
+.github/workflows/ci.yml  runs ShellCheck and the tests on every push
 ```
 
 ---
